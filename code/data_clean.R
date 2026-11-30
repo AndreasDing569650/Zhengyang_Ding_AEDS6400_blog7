@@ -1,22 +1,97 @@
 library(dplyr)
 
-repo_root <- if (dir.exists(file.path(getwd(), "data"))) {
-  getwd()
-} else if (dir.exists(file.path(getwd(), "..", "data"))) {
-  normalizePath(file.path(getwd(), ".."), winslash = "/", mustWork = TRUE)
-} else {
-  getwd()
+# ============================================================
+# Locate the GitHub repository root
+# ============================================================
+
+find_repo_root <- function() {
+  project_file <- "Zhengyang_Ding_AEDS6400_blog7.Rproj"
+
+  # Start with the current working directory.
+  search_starts <- getwd()
+
+  # Also check the script path when the file is run with Rscript.
+  script_arg <- grep(
+    "^--file=",
+    commandArgs(trailingOnly = FALSE),
+    value = TRUE
+  )
+
+  if (length(script_arg) > 0) {
+    script_file <- sub("^--file=", "", script_arg[[1]])
+
+    if (file.exists(script_file)) {
+      search_starts <- c(search_starts, dirname(script_file))
+    }
+  }
+
+  # Also check the script path when the file is sourced in R/RStudio.
+  source_files <- vapply(
+    sys.frames(),
+    function(frame) {
+      source_file <- tryCatch(
+        get("ofile", envir = frame, inherits = FALSE),
+        error = function(e) ""
+      )
+
+      if (length(source_file) == 0 || is.null(source_file)) {
+        ""
+      } else {
+        as.character(source_file[[1]])
+      }
+    },
+    character(1)
+  )
+
+  source_files <- source_files[nzchar(source_files)]
+
+  if (length(source_files) > 0) {
+    source_file <- tail(source_files, 1)
+
+    if (file.exists(source_file)) {
+      search_starts <- c(search_starts, dirname(source_file))
+    }
+  }
+
+  # Search upward from each available starting directory.
+  for (start_dir in unique(search_starts)) {
+    current_dir <- normalizePath(
+      start_dir,
+      winslash = "/",
+      mustWork = TRUE
+    )
+
+    repeat {
+      if (file.exists(file.path(current_dir, project_file))) {
+        return(current_dir)
+      }
+
+      parent_dir <- dirname(current_dir)
+
+      if (identical(parent_dir, current_dir)) {
+        break
+      }
+
+      current_dir <- parent_dir
+    }
+  }
+
+  stop(
+    "Cannot locate the project root. ",
+    "Open Zhengyang_Ding_AEDS6400_blog7.Rproj in RStudio, ",
+    "or run/source this script from its location inside the repository."
+  )
 }
+
+repo_root <- find_repo_root()
 
 input_path <- file.path(repo_root, "data", "raw_data", "world_bank_gdp_urban_2000_2024.csv")
 raw_url <- "https://raw.githubusercontent.com/AndreasDing569650/Zhengyang_Ding_AEDS6400_blog7/main/data/raw_data/world_bank_gdp_urban_2000_2024.csv"
-
 world_data <- if (file.exists(input_path)) {
   read.csv(input_path, stringsAsFactors = FALSE)
 } else {
   read.csv(raw_url, stringsAsFactors = FALSE)
 }
-
 # ============================================================
 # 1. Show all unique entities
 # ============================================================
@@ -46,7 +121,6 @@ world_data_country <- world_data |>
   filter(
     !country_code %in% aggregate_codes
   )
-
 # Check remaining entities
 country_list <- world_data_country |>
   distinct(country_code, country) |>
@@ -59,7 +133,6 @@ tail(country_list, 20)
 # ============================================================
 # Remove remaining aggregate entities
 # ============================================================
-
 world_data_country <- world_data |>
   filter(
     !country_code %in% aggregate_codes,
@@ -67,7 +140,6 @@ world_data_country <- world_data |>
     country_code != "",
     country_code != "SST"
   )
-
 # Check remaining entities
 country_list <- world_data_country |>
   distinct(country_code, country) |>
@@ -76,11 +148,9 @@ country_list <- world_data_country |>
 nrow(country_list)
 
 country_list
-
 # ============================================================
 # Add Continent Information
 # ============================================================
-
 continent_data <- data.frame(
   country_code = c(
     # Africa
@@ -93,7 +163,6 @@ continent_data <- data.frame(
     "NAM", "NER", "NGA", "RWA", "STP", "SEN",
     "SLE", "SOM", "ZAF", "SSD", "SDN", "TZA",
     "TGO", "TUN", "UGA", "ZMB", "ZWE",
-
     # Asia
     "AFG", "ARM", "AZE", "BHR", "BGD", "BTN",
     "BRN", "KHM", "CHN", "CYP", "GEO", "HKG",
@@ -104,7 +173,6 @@ continent_data <- data.frame(
     "KOR", "LKA", "SYR", "TJK", "THA", "TLS",
     "TUR", "TKM", "ARE", "UZB", "VNM", "PSE",
     "YEM",
-
     # Europe
     "ALB", "AUT", "BLR", "BEL", "BIH", "BGR",
     "HRV", "CZE", "DNK", "EST", "FIN", "FRA",
@@ -119,7 +187,6 @@ continent_data <- data.frame(
     "DOM", "SLV", "GTM", "HTI", "HND", "JAM",
     "MEX", "NIC", "PAN", "PRI", "TTO", "USA",
     "VIR",
-
     # South America
     "ARG", "BOL", "BRA", "CHL", "COL", "ECU",
     "GUY", "PRY", "PER", "SUR", "URY", "VEN",
@@ -148,10 +215,8 @@ continent_data <- data.frame(
     # Oceania
     rep("Oceania", 11)
   ),
-
   stringsAsFactors = FALSE
 )
-
 # ============================================================
 # Merge continent information
 # ============================================================
@@ -161,7 +226,6 @@ world_data_country <- world_data_country |>
     continent_data,
     by = "country_code"
   )
-
 # ============================================================
 # Check continent assignment
 # ============================================================
@@ -174,7 +238,6 @@ world_data_country |>
 world_data_country |>
   filter(is.na(continent)) |>
   distinct(country_code, country)
-
 # Number of countries in each continent
 table(
   continent_data$continent
